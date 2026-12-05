@@ -1,0 +1,11 @@
+{
+  "name": "qr-module-decode",
+  "version": "0.1.0",
+  "description": "Decode QR module arrays with strict error detection",
+  "license": "MIT",
+  "main": "index.js",
+  "files": ["index.js", "lib/"],
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" },
+  "devDependencies": { "qrcode": "^1.5.4" }
+}
