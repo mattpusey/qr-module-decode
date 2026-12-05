@@ -1,0 +1,63 @@
+name: Publish to npm
+
+# Publishes when a version tag (e.g. v0.1.1) is pushed. Authentication uses
+# npm Trusted Publishing (GitHub OIDC): no npm token is stored anywhere, and
+# npm attaches a provenance attestation to every published version.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # lets npm verify this workflow via OIDC
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      # No dependency cache here, so a poisoned cache cannot reach a release.
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Check tag matches package version
+        shell: bash
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version ${version}"
+            exit 1
+          fi
+
+      - name: Check npm supports Trusted Publishing
+        shell: bash
+        run: |
+          npm_version="$(npm --version)"
+          echo "npm ${npm_version}"
+          node -e '
+            const [a, b, c] = process.argv[1].split(".").map(Number);
+            if (a < 11 || (a === 11 && (b < 5 || (b === 5 && c < 1)))) {
+              console.error("::error::npm >= 11.5.1 is required for Trusted Publishing");
+              process.exit(1);
+            }' "$npm_version"
+
+      - name: Check generated character tables
+        shell: bash
+        run: python3 scripts/generate-charset-data.py | diff -u lib/charset-data.mjs -
+
+      - run: npm ci
+      - run: npm test
+      - run: npm publish --access public
