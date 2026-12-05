@@ -3,17 +3,25 @@
   "version": "0.1.0",
   "description": "Decode QR module arrays with strict error detection",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mattpusey/qr-module-decode.git"
+  },
   "main": "./dist/index.cjs",
+  "types": "./index.d.cts",
   "exports": {
     ".": {
       "browser": "./index.mjs",
       "import": "./index.mjs",
-      "require": "./dist/index.cjs",
+      "require": {
+        "types": "./index.d.cts",
+        "default": "./dist/index.cjs"
+      },
       "default": "./index.mjs"
     },
     "./index.mjs": "./index.mjs"
   },
-  "files": ["index.mjs", "lib/", "dist/index.cjs"],
+  "files": ["index.mjs", "index.d.mts", "index.d.cts", "lib/", "dist/index.cjs"],
   "engines": { "node": ">=20" },
   "scripts": {
     "build": "esbuild index.mjs --bundle --platform=node --format=cjs --target=node20 --outfile=dist/index.cjs",

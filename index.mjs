@@ -7,7 +7,7 @@ export function decode(modules) {
   const symbol = readCodewords(modules);
   const { bytes, text, segments } = readPayload(readData(symbol), symbol.version);
   return {
-    bytes: typeof Buffer === 'undefined' ? bytes : Buffer.from(bytes),
+    bytes,
     text,
     segments,
     version: symbol.version,
