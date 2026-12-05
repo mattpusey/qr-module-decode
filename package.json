@@ -2,13 +2,20 @@
   "name": "qr-module-decode",
   "version": "0.1.0",
   "description": "Decode QR module arrays with strict error detection",
+  "keywords": ["qr", "qrcode", "decode", "strict", "validate"],
+  "author": "Matthew Pusey",
   "license": "MIT",
+  "homepage": "https://github.com/mattpusey/qr-module-decode#readme",
+  "bugs": {
+    "url": "https://github.com/mattpusey/qr-module-decode/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mattpusey/qr-module-decode.git"
   },
   "main": "./dist/index.cjs",
   "types": "./index.d.cts",
+  "sideEffects": false,
   "exports": {
     ".": {
       "browser": "./index.mjs",
