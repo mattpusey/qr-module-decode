@@ -1,8 +1,10 @@
-name: Publish to npm
+name: Stage npm release
 
-# Publishes when a version tag (e.g. v0.1.1) is pushed. Authentication uses
-# npm Trusted Publishing (GitHub OIDC): no npm token is stored anywhere, and
-# npm attaches a provenance attestation to every published version.
+# Stages a release when a version tag (e.g. v0.1.1) is pushed. Authentication
+# uses npm Trusted Publishing (GitHub OIDC): no npm token is stored anywhere.
+# The version is only staged: it goes live after a maintainer approves it with
+# 2FA (npmjs.com > package > Staged Packages, or the npm CLI). The workflow's
+# OIDC token cannot approve, so CI alone can never release a version.
 
 on:
   push:
@@ -42,15 +44,15 @@ jobs:
             exit 1
           fi
 
-      - name: Check npm supports Trusted Publishing
+      - name: Check npm supports staged publishing
         shell: bash
         run: |
           npm_version="$(npm --version)"
           echo "npm ${npm_version}"
           node -e '
-            const [a, b, c] = process.argv[1].split(".").map(Number);
-            if (a < 11 || (a === 11 && (b < 5 || (b === 5 && c < 1)))) {
-              console.error("::error::npm >= 11.5.1 is required for Trusted Publishing");
+            const [a, b] = process.argv[1].split(".").map(Number);
+            if (a < 11 || (a === 11 && b < 15)) {
+              console.error("::error::npm >= 11.15.0 is required for staged publishing");
               process.exit(1);
             }' "$npm_version"
 
@@ -60,4 +62,4 @@ jobs:
 
       - run: npm ci
       - run: npm test
-      - run: npm publish --access public
+      - run: npm stage publish --access public
