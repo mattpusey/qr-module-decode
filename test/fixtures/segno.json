@@ -3,6 +3,10 @@
     "options": "Segno 1.6.6 make('€ café', micro=False, encoding='windows-1252', eci=True)",
     "hex": "8020636166e9",
     "text": "€ café",
+    "segments": [
+      { "mode": "eci", "assignment": 23 },
+      { "mode": "byte", "count": 6 }
+    ],
     "rows": [
       "111111101101001111111",
       "100000101101001000001",
@@ -31,6 +35,9 @@
     "options": "Segno 1.6.6 make('啊中国。', micro=False, mode='hanzi')",
     "hex": "b0a1d6d0b9faa1a3",
     "text": "啊中国。",
+    "segments": [
+      { "mode": "hanzi", "count": 4 }
+    ],
     "rows": [
       "111111101000101111111",
       "100000101011001000001",
@@ -59,6 +66,10 @@
     "options": "Segno 1.6.6 make('Ș', micro=False, encoding='iso8859-16', eci=True)",
     "hex": "aa",
     "text": null,
+    "segments": [
+      { "mode": "eci", "assignment": 18 },
+      { "mode": "byte", "count": 1 }
+    ],
     "rows": [
       "111111100001101111111",
       "100000101011001000001",

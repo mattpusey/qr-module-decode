@@ -5,9 +5,13 @@
   "license": "MIT",
   "main": "./dist/index.cjs",
   "exports": {
-    "browser": "./index.mjs",
-    "node": "./dist/index.cjs",
-    "default": "./index.mjs"
+    ".": {
+      "browser": "./index.mjs",
+      "import": "./index.mjs",
+      "require": "./dist/index.cjs",
+      "default": "./index.mjs"
+    },
+    "./index.mjs": "./index.mjs"
   },
   "files": ["index.mjs", "lib/", "dist/index.cjs"],
   "engines": { "node": ">=20" },
