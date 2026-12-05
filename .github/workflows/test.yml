@@ -1,6 +1,9 @@
 name: Tests
 
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
 
 permissions:
   contents: read
@@ -13,6 +16,10 @@ jobs:
         node: [20, 22, 24]
     steps:
       - uses: actions/checkout@v6
+      - name: Check generated character tables
+        if: matrix.node == 24
+        shell: bash
+        run: python3 scripts/generate-charset-data.py | diff -u lib/charset-data.mjs -
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ matrix.node }}

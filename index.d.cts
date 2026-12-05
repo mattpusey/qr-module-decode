@@ -27,6 +27,7 @@ export type QRDecodeErrorCode =
   | 'QR_UNSUPPORTED_MODE';
 
 export declare class QRDecodeError extends Error {
+  private readonly entryPoint: void;
   constructor(code: QRDecodeErrorCode, message: string);
   code: QRDecodeErrorCode;
 }

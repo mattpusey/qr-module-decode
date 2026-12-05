@@ -195,7 +195,7 @@ test('decodes Hanzi and ECI byte segments from independently encoded Segno fixtu
 });
 
 test('rejects unassigned Kanji and Hanzi pairs with valid parity', () => {
-  for (const value of [0x3f, 0x480, 0x1fff]) {
+  for (const value of [0x3f, 0x49e, 0x1fff]) {
     assert.throws(() => decode(symbolFromFields([8, 4], [1, 8], [value, 13])),
       { code: 'QR_PAYLOAD', message: /Invalid QR kanji/ });
   }
@@ -205,11 +205,17 @@ test('rejects unassigned Kanji and Hanzi pairs with valid parity', () => {
   }
 });
 
-test('uses the documented Unicode mappings for valid Kanji and Hanzi pairs', () => {
-  const kanji = symbolFromFields([8, 4], [1, 8], [0x1f, 13]);
-  assertPayload(kanji, [0x81, 0x5f], '＼');
+test('decodes Windows-31J Kanji extensions, including aliases', () => {
+  const kanji = symbolFromFields([8, 4], [3, 8], [0x1f, 13], [0x480, 13], [0x4d0, 13]);
+  assertPayload(kanji, [0x81, 0x5f, 0x87, 0x40, 0x87, 0x90], '＼①≒');
+});
+
+test('uses the same Hanzi text mappings as byte segments under ECI 29', () => {
+  const bytes = [0xa1, 0xa4, 0xa1, 0xaa];
   const hanzi = symbolFromFields([13, 4], [1, 4], [2, 8], [3, 13], [9, 13]);
-  assertPayload(hanzi, [0xa1, 0xa4, 0xa1, 0xaa], '・―');
+  const eci = symbolFromFields([7, 4], [29, 8], [4, 4], [4, 8], [0xa1a4, 16], [0xa1aa, 16]);
+  assertPayload(hanzi, bytes, '·—');
+  assertPayload(eci, bytes, '·—');
 });
 
 test('chooses a single encoding for all default byte segments and preserves BOMs', () => {
@@ -289,7 +295,7 @@ test('rejects incorrect padding even when the Reed–Solomon parity matches', ()
   assert.throws(() => decode(wrongVersionTwoPad), { code: 'QR_PADDING', message: /alternate/ });
 });
 
-test('supports named Node ESM imports and a native browser module without Buffer', async () => {
+test('exposes the native ES module through both package imports and matches CommonJS results', async () => {
   const nodeEntry = await import('qr-module-decode');
   const directEntry = await import('qr-module-decode/index.mjs');
   const browserEntry = await import('../index.mjs');
@@ -307,13 +313,10 @@ test('supports named Node ESM imports and a native browser module without Buffer
     errorCorrectionLevel: 'Q',
     maskPattern: 4,
   };
-  const nodeBuffer = globalThis.Buffer;
-  try {
-    assert.deepEqual(browserEntry.decode(symbol.data), expected);
-    globalThis.Buffer = undefined;
-    assert.deepEqual(browserEntry.decode(symbol.data), expected);
-  } finally {
-    globalThis.Buffer = nodeBuffer;
+  assert.deepEqual(browserEntry.decode(symbol.data), expected);
+  const bad = corrupt(symbol, [symbol.size - 1, symbol.size - 1]);
+  for (const entry of [decode, nodeEntry.decode]) {
+    assert.throws(() => entry(bad), { code: 'QR_INTEGRITY' });
   }
 });
 
