@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const QRCode = require('qrcode');
 const toSJIS = require('qrcode/helper/to-sjis');
+const ReedSolomonEncoder = require('qrcode/lib/core/reed-solomon-encoder');
 const { decode, QRDecodeError } = require('..');
 const segnoFixtures = require('./fixtures/segno.json');
 
@@ -26,6 +27,43 @@ function expectIntegrityError(modules, message) {
   });
 }
 
+function assertPayload(modules, bytes, text, message) {
+  const result = decode(modules);
+  assert.deepEqual({ bytes: result.bytes, text: result.text }, { bytes, text }, message);
+}
+
+function reencodeWithChangedData(payload, changeData) {
+  const symbol = createSymbol(payload, { version: 1, errorCorrectionLevel: 'L', maskPattern: 0 });
+  const positions = [];
+  let upwards = true;
+  for (let right = symbol.size - 1; right > 0; right -= 2) {
+    if (right === 6) right--;
+    for (let row = 0; row < symbol.size; row++) {
+      const y = upwards ? symbol.size - 1 - row : row;
+      for (const x of [right, right - 1]) {
+        if (!symbol.isReserved(y, x)) positions.push([x, y]);
+      }
+    }
+    upwards = !upwards;
+  }
+
+  // Version 1-L has one block with 19 data codewords and 7 parity codewords.
+  const data = new Uint8Array(19);
+  for (const [i, [x, y]] of positions.slice(0, data.length * 8).entries()) {
+    const bit = symbol.get(y, x) ^ Number((x + y) % 2 === 0);
+    data[i >> 3] |= bit << (7 - i % 8);
+  }
+  changeData(data);
+  const codewords = [...data, ...new ReedSolomonEncoder(7).encode(data)];
+
+  const modules = symbol.data.slice();
+  for (const [i, [x, y]] of positions.entries()) {
+    const bit = (codewords[i >> 3] >> (7 - i % 8)) & 1;
+    modules[y * symbol.size + x] = bit ^ Number((x + y) % 2 === 0);
+  }
+  return modules;
+}
+
 test('decodes node-qrcode matrices across every version and correction level', () => {
   const payload = [
     { data: '00123405', mode: 'numeric' },
@@ -41,7 +79,7 @@ test('decodes node-qrcode matrices across every version and correction level', (
       const symbol = createSymbol(segments, { version, errorCorrectionLevel, maskPattern });
       assert.deepEqual(
         decode(symbol.data),
-        { text: expected, bytes: Buffer.from(expected) },
+        { text: expected, bytes: Buffer.from(expected), version, errorCorrectionLevel, maskPattern },
         `version ${version}, level ${errorCorrectionLevel}, mask ${maskPattern}`,
       );
     }
@@ -49,11 +87,17 @@ test('decodes node-qrcode matrices across every version and correction level', (
 });
 
 test('accepts boolean matrices and flat numeric arrays without changing the input', () => {
-  const symbol = createSymbol('MODULES');
+  const symbol = createSymbol('MODULES', { version: 1, errorCorrectionLevel: 'M', maskPattern: 2 });
   const rows = Array.from({ length: symbol.size }, (_, row) =>
     Array.from(symbol.data.subarray(row * symbol.size, (row + 1) * symbol.size), Boolean));
   const snapshot = rows.map(row => row.slice());
-  const expected = { bytes: Buffer.from('MODULES'), text: 'MODULES' };
+  const expected = {
+    bytes: Buffer.from('MODULES'),
+    text: 'MODULES',
+    version: 1,
+    errorCorrectionLevel: 'M',
+    maskPattern: 2,
+  };
   assert.deepEqual(decode(rows), expected);
   assert.deepEqual(decode(Array.from(symbol.data)), expected);
   assert.deepEqual(decode(rows.map(row => Uint8Array.from(row))), expected);
@@ -70,17 +114,24 @@ test('preserves arbitrary bytes and joins consecutive byte segments before decod
     { data: utf8.subarray(0, 2), mode: 'byte' },
     { data: utf8.subarray(2), mode: 'byte' },
   ]);
-  assert.deepEqual(decode(split.data), { bytes: utf8, text: '雪' });
+  assertPayload(split.data, utf8, '雪');
 });
 
-test('handles a shortened terminator and byte counts larger than 255', () => {
+test('handles shortened terminators, exact capacity and byte counts larger than 255', () => {
   const text = '01234567890123456789012345678901234567890';
   const fullNumeric = createSymbol(text, { version: 1, errorCorrectionLevel: 'L' });
-  assert.deepEqual(decode(fullNumeric.data), { bytes: Buffer.from(text), text });
+  assertPayload(fullNumeric.data, Buffer.from(text), text);
+
+  // Two byte segments each use a 12-bit header and 64 data bits, filling the 152 available bits.
+  const exact = createSymbol([
+    { data: 'abcdefgh', mode: 'byte' },
+    { data: 'ijklmnop', mode: 'byte' },
+  ], { version: 1, errorCorrectionLevel: 'L' });
+  assertPayload(exact.data, Buffer.from('abcdefghijklmnop'), 'abcdefghijklmnop');
 
   const bytes = Buffer.alloc(260, 0x61);
   const longByte = createSymbol([{ data: bytes, mode: 'byte' }], { version: 10, errorCorrectionLevel: 'L' });
-  assert.deepEqual(decode(longByte.data), { bytes, text: bytes.toString('ascii') });
+  assertPayload(longByte.data, bytes, bytes.toString('ascii'));
 });
 
 test('decodes Kanji mode and reconstructs the Shift JIS payload bytes', () => {
@@ -88,13 +139,52 @@ test('decodes Kanji mode and reconstructs the Shift JIS payload bytes', () => {
   const symbol = createSymbol([{ data: text, mode: 'kanji' }], { toSJISFunc: toSJIS });
   const bytes = Buffer.alloc(text.length * 2);
   for (const [i, character] of Array.from(text).entries()) bytes.writeUInt16BE(toSJIS(character), i * 2);
-  assert.deepEqual(decode(symbol.data), { bytes, text });
+  assertPayload(symbol.data, bytes, text);
 });
 
 test('decodes Hanzi and ECI byte segments from independently encoded Segno fixtures', () => {
   for (const { options, rows, hex, text } of segnoFixtures) {
     const matrix = rows.map(row => Array.from(row, Number));
-    assert.deepEqual(decode(matrix), { bytes: Buffer.from(hex, 'hex'), text }, options);
+    assertPayload(matrix, Buffer.from(hex, 'hex'), text, options);
+  }
+});
+
+test('rejects incorrect padding even when the Reed–Solomon parity matches', () => {
+  // Numeric "1" uses 18 payload bits, 4 terminator bits and 2 zero alignment bits.
+  const good = reencodeWithChangedData('1', data => {
+    assert.deepEqual([...data.slice(2, 6)], [0x40, 0xec, 0x11, 0xec]);
+  });
+  assertPayload(good, Buffer.from('1'), '1');
+
+  const wrongAlignment = reencodeWithChangedData('1', data => { data[2] |= 1; });
+  assert.throws(() => decode(wrongAlignment), { code: 'QR_PADDING', message: /byte-alignment/ });
+
+  const wrongFirstPad = reencodeWithChangedData('1', data => { data[3] = 0; });
+  const wrongLaterPad = reencodeWithChangedData('1', data => { data[4] = 0xec; });
+  for (const modules of [wrongFirstPad, wrongLaterPad]) {
+    assert.throws(() => decode(modules), { code: 'QR_PADDING', message: /alternate/ });
+  }
+
+  const fullNumeric = '01234567890123456789012345678901234567890';
+  const wrongTerminator = reencodeWithChangedData(fullNumeric, data => { data[18] |= 1; });
+  assert.throws(() => decode(wrongTerminator), { code: 'QR_PADDING', message: /shortened terminator/ });
+});
+
+test('supports named Node ESM imports and a native browser module without Buffer', async () => {
+  const nodeEntry = await import('qr-module-decode');
+  assert.equal(nodeEntry.decode, decode);
+  assert.equal(nodeEntry.QRDecodeError, QRDecodeError);
+
+  const browserEntry = await import('../index.mjs');
+  const text = 'browser café 雪';
+  const symbol = createSymbol(text, { version: 3, errorCorrectionLevel: 'Q', maskPattern: 4 });
+  const expected = { bytes: new TextEncoder().encode(text), text, version: 3, errorCorrectionLevel: 'Q', maskPattern: 4 };
+  const nodeBuffer = globalThis.Buffer;
+  try {
+    globalThis.Buffer = undefined;
+    assert.deepEqual(browserEntry.decode(symbol.data), expected);
+  } finally {
+    globalThis.Buffer = nodeBuffer;
   }
 });
 

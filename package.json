@@ -3,9 +3,22 @@
   "version": "0.1.0",
   "description": "Decode QR module arrays with strict error detection",
   "license": "MIT",
-  "main": "index.js",
-  "files": ["index.js", "lib/"],
+  "main": "./dist/index.cjs",
+  "exports": {
+    "browser": "./index.mjs",
+    "node": "./dist/index.cjs",
+    "default": "./index.mjs"
+  },
+  "files": ["index.mjs", "lib/", "dist/index.cjs"],
   "engines": { "node": ">=20" },
-  "scripts": { "test": "node --test" },
-  "devDependencies": { "qrcode": "^1.5.4" }
+  "scripts": {
+    "build": "esbuild index.mjs --bundle --platform=node --format=cjs --target=node20 --outfile=dist/index.cjs",
+    "prepare": "npm run build",
+    "pretest": "npm run build",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "esbuild": "^0.27.0",
+    "qrcode": "^1.5.4"
+  }
 }
